@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RTJ Masking Cost Calculator</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --card: #1a1d29;
+      --card-alt: #212534;
+      --line: #2a3042;
+      --accent: #4c82ff;
+      --accent-light: #6a9aff;
+      --text: #eef2ff;
+      --text-muted: #b9c4e3;
+      --success: #4ade80;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --radius: 12px;
+      --shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+      line-height: 1.5;
+      padding: 16px;
+      max-width: 600px;
+      margin: 0 auto;
+    }
+
+    header { text-align: center; margin-bottom: 24px; padding-top: 8px; }
+    h1 { font-size: 1.5rem; margin-bottom: 4px; color: var(--accent-light); }
+    .subtitle { color: var(--text-muted); font-size: 0.9rem; }
+
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--line);
+    }
+    .card-alt { background: var(--card-alt); }
+
+    h2 {
+      font-size: 1.2rem;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    h2::before {
+      content: "";
+      display: block;
+      width: 4px;
+      height: 20px;
+      background: var(--accent);
+      border-radius: 2px;
+    }
+    .section-desc { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 16px; }
+
+    .input-group { margin-bottom: 20px; }
+    .input-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .input-label { flex: 1; font-weight: 500; }
+
+    .slider-container {
+      flex: 2;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* ONE slider style for ALL sliders (masking + batteries) */
+    .rtj-slider {
+      flex: 1;
+      height: 6px;
+      -webkit-appearance: none;
+      appearance: none;
+      background: var(--line);
+      border-radius: 3px;
+      outline: none;
+      touch-action: pan-y;
+    }
+    .rtj-slider::-webkit-slider-runnable-track {
+      height: 6px;
+      background: var(--line);
+      border-radius: 3px;
+    }
+    .rtj-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      border: 2px solid var(--bg);
+      box-shadow: 0 2px 4px rgba(0,0,0,.2);
+      margin-top: -7px; /* centers thumb on 6px track */
+    }
+    .rtj-slider::-moz-range-track {
+      height: 6px;
+      background: var(--line);
+      border-radius: 3px;
+    }
+    .rtj-slider::-moz-range-thumb {
+      width: 20px; height: 20px; border-radius: 50%;
+      background: var(--accent); border: 2px solid var(--bg);
+      box-shadow: 0 2px 4px rgba(0,0,0,.2);
+    }
+
+    .slider-value, .battery-value {
+      width: 50px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+
+    .segmented-control {
+      display: flex; gap: 8px; background: var(--line);
+      padding: 4px; border-radius: 10px;
+    }
+    .segmented-control input { display: none; }
+    .segmented-control label {
+      flex: 1; text-align: center; padding: 10px 12px;
+      border-radius: 8px; cursor: pointer; font-size: 0.9rem; transition: all .2s;
+    }
+    .segmented-control input:checked + label {
+      background: var(--accent); color: white;
+    }
+
+    .results-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .result-item { display: flex; flex-direction: column; gap: 4px; }
+    .result-label { font-size: 0.85rem; color: var(--text-muted); }
+    .result-value { font-weight: 600; font-size: 1.1rem; }
+
+    .risk-badge { display: inline-block; padding: 6px 12px; border-radius: 20px; font-size: 0.85rem; font-weight: 600; }
+    .risk-baseline { background: rgba(76, 175, 80, 0.2); color: var(--success); }
+    .risk-strain { background: rgba(245, 158, 11, 0.2); color: var(--warning); }
+    .risk-early { background: rgba(245, 119, 11, 0.2); color: #ff8c00; }
+    .risk-deep { background: rgba(239, 68, 68, 0.2); color: var(--danger); }
+    .risk-collapse { background: rgba(139, 0, 0, 0.3); color: #ff6b6b; }
+
+    .priority-highlight { color: var(--accent-light); font-weight: 600; }
+    .prescription {
+      background: rgba(76, 130, 255, 0.1);
+      border-left: 3px solid var(--accent);
+      padding: 12px 16px;
+      border-radius: 0 var(--radius) var(--radius) 0;
+      margin-top: 8px;
+    }
+
+    .button-group { display: flex; gap: 12px; margin-top: 20px; }
+    button {
+      flex: 1; padding: 12px 16px; border: none; border-radius: var(--radius);
+      font-weight: 600; cursor: pointer; transition: all 0.2s; font-size: 0.95rem;
+    }
+    .btn-primary { background: var(--accent); color: white; }
+    .btn-primary:hover { background: var(--accent-light); }
+    .btn-secondary { background: var(--card-alt); color: var(--text); border: 1px solid var(--line); }
+    .btn-secondary:hover { background: var(--line); }
+    .btn-danger { background: rgba(239, 68, 68, 0.1); color: var(--danger); border: 1px solid rgba(239,68,68,0.3); }
+    .btn-danger:hover { background: rgba(239, 68, 68, 0.2); }
+
+    .history-item { padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .history-item:last-child { border-bottom: none; }
+    .history-date { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 4px; }
+    .history-details { display: flex; justify-content: space-between; font-size: 0.9rem; }
+    .empty-state { text-align: center; padding: 20px; color: var(--text-muted); font-style: italic; }
+
+    .definition-box {
+      background: var(--card-alt);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-top: 12px;
+      display: none;
+    }
+    .definition-box.show { display: block; }
+    .definition-title { font-weight: 600; margin-bottom: 8px; color: var(--accent-light); }
+    .toggle-link {
+      color: var(--accent-light);
+      text-decoration: underline;
+      cursor: pointer;
+      font-size: 0.9rem;
+      margin-top: 4px;
+      display: inline-block;
+    }
+
+    @media (max-width: 480px) {
+      .results-grid { grid-template-columns: 1fr; }
+      .button-group { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>RTJ Masking Cost Calculator</h1>
+    <p class="subtitle">Track your neurodivergent masking energy expenditure</p>
+  </header>
+
+  <main>
+    <!-- MASKING -->
+    <section class="card">
+      <h2>Masking Assessment</h2>
+      <p class="section-desc">How much energy did you spend on masking today?</p>
+
+      <div class="input-group">
+        <div class="input-row">
+          <div class="input-label">Persona upkeep</div>
+          <div class="slider-container">
+            <input type="range" id="persona" min="1" max="5" value="1" class="rtj-slider" />
+            <div class="slider-value" id="persona-value">1</div>
+          </div>
+        </div>
+
+        <div class="input-row">
+          <div class="input-label">Translation/editing</div>
+          <div class="slider-container">
+            <input type="range" id="translate" min="1" max="5" value="1" class="rtj-slider" />
+            <div class="slider-value" id="translate-value">1</div>
+          </div>
+        </div>
+
+        <div class="input-row">
+          <div class="input-label">Sensory management</div>
+          <div class="slider-container">
+            <input type="range" id="sensory" min="1" max="5" value="1" class="rtj-slider" />
+            <div class="slider-value" id="sensory-value">1</div>
+          </div>
+        </div>
+
+        <div class="input-row">
+          <div class="input-label">Social hangover</div>
+          <div class="slider-container">
+            <input type="range" id="hangover" min="1" max="5" value="1" class="rtj-slider" />
+            <div class="slider-value" id="hangover-value">1</div>
+          </div>
+        </div>
+      </div>
+
+      <span class="toggle-link" id="toggle-masking-defs">What do these terms mean?</span>
+      <div class="definition-box" id="masking-defs">
+        <div class="definition-title">Masking Terms Explained</div>
+        <p><strong>Persona upkeep:</strong> Maintaining an “acceptable” version of yourself around others (mask on).</p>
+        <p><strong>Translation/editing:</strong> Converting your natural words/thoughts into NT-friendly language.</p>
+        <p><strong>Sensory management:</strong> Active effort to manage noise, light, textures, temperature, smells.</p>
+        <p><strong>Social hangover:</strong> Drained / foggy feeling after people time.</p>
+      </div>
+    </section>
+
+    <!-- BATTERIES -->
+    <section class="card">
+      <h2>Battery Levels</h2>
+      <p class="section-desc">How charged are your different energy systems?</p>
+
+      <div class="input-group">
+        <div class="input-row">
+          <div class="input-label">Sensory battery</div>
+          <div class="slider-container">
+            <input type="range" id="bSens" min="0" max="100" value="80" class="rtj-slider" />
+            <div class="battery-value" id="bSens-value">80%</div>
+          </div>
+        </div>
+
+        <div class="input-row">
+          <div class="input-label">Cognitive battery</div>
+          <div class="slider-container">
+            <input type="range" id="bCog" min="0" max="100" value="80" class="rtj-slider" />
+            <div class="battery-value" id="bCog-value">80%</div>
+          </div>
+        </div>
+
+        <div class="input-row">
+          <div class="input-label">Emotional battery</div>
+          <div class="slider-container">
+            <input type="range" id="bEmo" min="0" max="100" value="80" class="rtj-slider" />
+            <div class="battery-value" id="bEmo-value">80%</div>
+          </div>
+        </div>
+
+        <div class="input-row">
+          <div class="input-label">Social battery</div>
+          <div class="slider-container">
+            <input type="range" id="bSoc" min="0" max="100" value="80" class="rtj-slider" />
+            <div class="battery-value" id="bSoc-value">80%</div>
+          </div>
+        </div>
+      </div>
+
+      <span class="toggle-link" id="toggle-battery-defs">What do these batteries mean?</span>
+      <div class="definition-box" id="battery-defs">
+        <div class="definition-title">Battery Terms Explained</div>
+        <p><strong>Sensory:</strong> Capacity to handle input (light, noise, touch, heat/cold). Low = easily overwhelmed.</p>
+        <p><strong>Cognitive:</strong> Thinking / executive function fuel (memory, planning, switching tasks). Low = fog / slow.</p>
+        <p><strong>Emotional:</strong> Stability / tolerance for feelings & triggers. Low = snappy, tearful, numb, RSD spike.</p>
+        <p><strong>Social:</strong> Capacity for people time. Low = dread of chats, need to cancel plans, delayed replies.</p>
+      </div>
+    </section>
+
+    <!-- GAUGES -->
+    <section class="card">
+      <h2>System Gauges</h2>
+      <p class="section-desc">How are your internal systems functioning?</p>
+
+      <div class="input-group">
+        <div class="input-row">
+          <div class="input-label">Shield (boundary strength)</div>
+          <div class="segmented-control">
+            <input type="radio" id="sh1" name="shield" value="0" checked />
+            <label for="sh1">Solid</label>
+            <input type="radio" id="sh2" name="shield" value="0.5" />
+            <label for="sh2">Thin</label>
+            <input type="radio" id="sh3" name="shield" value="1" />
+            <label for="sh3">Gone</label>
+          </div>
+        </div>
+
+        <div class="input-row">
+          <div class="input-label">Thermometer (internal pressure)</div>
+          <div class="segmented-control">
+            <input type="radio" id="th1" name="therm" value="0" checked />
+            <label for="th1">Cool</label>
+            <input type="radio" id="th2" name="therm" value="0.5" />
+            <label for="th2">Warm</label>
+            <input type="radio" id="th3" name="therm" value="1" />
+            <label for="th3">Hot</label>
+          </div>
+        </div>
+
+        <div class="input-row">
+          <div class="input-label">Filter (processing clarity)</div>
+          <div class="segmented-control">
+            <input type="radio" id="fi1" name="filter" value="0" checked />
+            <label for="fi1">Clear</label>
+            <input type="radio" id="fi2" name="filter" value="0.5" />
+            <label for="fi2">Fuzzy</label>
+            <input type="radio" id="fi3" name="filter" value="1" />
+            <label for="fi3">Scrambled</label>
+          </div>
+        </div>
+      </div>
+
+      <span class="toggle-link" id="toggle-gauge-defs">What are these gauges?</span>
+      <div class="definition-box" id="gauge-defs">
+        <div class="definition-title">RTJ Gauges Explained</div>
+        <p><strong>Shield:</strong> Boundary strength. Solid = input bounces; Thin = some leaks; Gone = everything hits you.</p>
+        <p><strong>Thermometer:</strong> Internal pressure. Cool = calm; Warm = alert/edgy; Hot = overwhelmed/snappy.</p>
+        <p><strong>Filter:</strong> Signal clarity. Clear = easy to read/process; Fuzzy = extra effort; Scrambled = hard to parse.</p>
+      </div>
+    </section>
+
+    <!-- RESULTS -->
+    <section class="card card-alt" id="results-section">
+      <h2>Today's Results</h2>
+
+      <div class="results-grid">
+        <div class="result-item">
+          <div class="result-label">Masking Cost</div>
+          <div class="result-value" id="maskOut">0/20</div>
+        </div>
+
+        <div class="result-item">
+          <div class="result-label">Burnout Risk</div>
+          <div class="result-value">
+            <span class="risk-badge" id="riskBadge">—</span>
+          </div>
+        </div>
+
+        <div class="result-item">
+          <div class="result-label">Priority Recovery</div>
+          <div class="result-value" id="priorityOut">—</div>
+        </div>
+
+        <div class="result-item">
+          <div class="result-label">Risk Score</div>
+          <div class="result-value" id="riskScore">0.00</div>
+        </div>
+      </div>
+
+      <div class="prescription" id="rxOut">
+        Complete the assessment to see your personalized recovery plan.
+      </div>
+    </section>
+
+    <!-- ACTIONS -->
+    <section class="card">
+      <h2>Actions</h2>
+      <div class="button-group">
+        <button class="btn-primary" id="calculate-btn">Calculate</button>
+        <button class="btn-secondary" id="save-btn">Save Result</button>
+        <button class="btn-secondary" id="reset-btn">Reset</button>
+      </div>
+    </section>
+
+    <!-- HISTORY -->
+    <section class="card">
+      <h2>History</h2>
+      <p class="section-desc">Your last 10 assessments</p>
+
+      <div id="history-list">
+        <div class="empty-state">No assessments saved yet</div>
+      </div>
+
+      <div class="button-group">
+        <button class="btn-secondary" id="export-btn">Export Data</button>
+        <button class="btn-danger" id="clear-btn">Clear History</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // Toggles
+    const maskingDefsToggle = document.getElementById('toggle-masking-defs');
+    const maskingDefs = document.getElementById('masking-defs');
+    const gaugeDefsToggle = document.getElementById('toggle-gauge-defs');
+    const gaugeDefs = document.getElementById('gauge-defs');
+    const batteryDefsToggle = document.getElementById('toggle-battery-defs');
+    const batteryDefs = document.getElementById('battery-defs');
+
+    maskingDefsToggle.addEventListener('click', () => maskingDefs.classList.toggle('show'));
+    gaugeDefsToggle.addEventListener('click', () => gaugeDefs.classList.toggle('show'));
+    batteryDefsToggle.addEventListener('click', () => batteryDefs.classList.toggle('show'));
+
+    // Slider mirrors (masking)
+    [
+      ['persona','persona-value',''],
+      ['translate','translate-value',''],
+      ['sensory','sensory-value',''],
+      ['hangover','hangover-value','']
+    ].forEach(([id, out, suffix])=>{
+      const el = document.getElementById(id);
+      const op = document.getElementById(out);
+      el.addEventListener('input', ()=> op.textContent = el.value + suffix);
+      op.textContent = el.value + suffix;
+    });
+
+    // Slider mirrors (batteries 0–100%)
+    [
+      ['bSens','bSens-value','%'],
+      ['bCog','bCog-value','%'],
+      ['bEmo','bEmo-value','%'],
+      ['bSoc','bSoc-value','%']
+    ].forEach(([id, out, suffix])=>{
+      const el = document.getElementById(id);
+      const op = document.getElementById(out);
+      el.addEventListener('input', ()=> op.textContent = el.value + suffix);
+      op.textContent = el.value + suffix;
+    });
+
+    // Calculate
+    function calculate() {
+      const persona = parseInt(document.getElementById('persona').value);
+      const trans   = parseInt(document.getElementById('translate').value);
+      const sens    = parseInt(document.getElementById('sensory').value);
+      const hang    = parseInt(document.getElementById('hangover').value);
+      const maskSum = persona + trans + sens + hang;
+      document.getElementById('maskOut').textContent = `${maskSum}/20`;
+
+      const bSens = parseInt(document.getElementById('bSens').value);
+      const bCog  = parseInt(document.getElementById('bCog').value);
+      const bEmo  = parseInt(document.getElementById('bEmo').value);
+      const bSoc  = parseInt(document.getElementById('bSoc').value);
+      const deficits = [(100-bSens)/100, (100-bCog)/100, (100-bEmo)/100, (100-bSoc)/100];
+      const energy = (deficits[0]+deficits[1]+deficits[2]+deficits[3]) / 4;
+
+      const shield = parseFloat(document.querySelector("input[name='shield']:checked").value);
+      const therm  = parseFloat(document.querySelector("input[name='therm']:checked").value);
+      const filter = parseFloat(document.querySelector("input[name='filter']:checked").value);
+      const gauge  = (shield + therm + filter) / 3;
+
+      const score = (maskSum/20)*0.4 + energy*0.4 + gauge*0.2;
+      document.getElementById('riskScore').textContent = score.toFixed(2);
+
+      let riskLabel = "Baseline";
+      let riskClass = "risk-baseline";
+      if (score > 0.3) { riskLabel="Strain";        riskClass="risk-strain"; }
+      if (score > 0.5) { riskLabel="Early Burnout"; riskClass="risk-early"; }
+      if (score > 0.7) { riskLabel="Deep Burnout";  riskClass="risk-deep"; }
+      if (score > 0.85){ riskLabel="Collapse";      riskClass="risk-collapse"; }
+
+      const riskBadge = document.getElementById('riskBadge');
+      riskBadge.textContent = riskLabel;
+      riskBadge.className = `risk-badge ${riskClass}`;
+
+      const batt  = [bSens, bCog, bEmo, bSoc];
+      const names = ["Sensory","Cognitive","Emotional","Social"];
+      const idx   = batt.indexOf(Math.min(...batt));
+      const priority = names[idx];
+      document.getElementById('priorityOut').textContent = priority;
+
+      let rx = "Light reset: low input for 30–60 minutes.";
+      if (priority === "Sensory"  && shield >= 0.5) { rx = "Sensory reset: 60–120 min dark/quiet. Cancel non-essentials."; }
+      else if (priority === "Cognitive" && filter >= 0.5) { rx = "Zero-demand block: 60–90 min one simple task, notifications off."; }
+      else if (priority === "Emotional" && therm >= 0.5) { rx = "Emotional decompression: 45–90 min solo with music/movement."; }
+      else if (priority === "Social" && maskSum >= 14) { rx = "Low-social day (24h). Keep comms authentic + minimal."; }
+      document.getElementById('rxOut').textContent = rx;
+
+      return { score, maskSum, riskLabel, priority, rx };
+    }
+
+    // Save (localStorage)
+    function saveResult() {
+      const result = calculate();
+      const history = JSON.parse(localStorage.getItem('rtjMaskingHistory') || '[]');
+      history.unshift({ timestamp: new Date().toISOString(), ...result });
+      if (history.length > 10) history.pop();
+      localStorage.setItem('rtjMaskingHistory', JSON.stringify(history));
+      renderHistory();
+    }
+
+    // Render history
+    function renderHistory() {
+      const historyList = document.getElementById('history-list');
+      const history = JSON.parse(localStorage.getItem('rtjMaskingHistory') || '[]');
+
+      if (!history.length) {
+        historyList.innerHTML = '<div class="empty-state">No assessments saved yet</div>';
+        return;
+      }
+
+      historyList.innerHTML = '';
+      history.forEach(entry => {
+        const item = document.createElement('div');
+        item.className = 'history-item';
+        const d = new Date(entry.timestamp);
+        const ts = d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+        item.innerHTML = `
+          <div class="history-date">${ts}</div>
+          <div class="history-details">
+            <span>Mask: ${entry.maskSum}/20</span>
+            <span>Risk: ${entry.riskLabel}</span>
+            <span>Score: ${entry.score.toFixed(2)}</span>
+          </div>`;
+        historyList.appendChild(item);
+      });
+    }
+
+    // Reset form
+    function resetForm() {
+      // Masking sliders
+      ['persona','translate','sensory','hangover'].forEach(id=>{
+        const el = document.getElementById(id);
+        el.value = 1;
+        document.getElementById(id+'-value').textContent = '1';
+      });
+      // Battery sliders
+      [['bSens','bSens-value'],['bCog','bCog-value'],['bEmo','bEmo-value'],['bSoc','bSoc-value']].forEach(([id,out])=>{
+        const el = document.getElementById(id);
+        el.value = 80;
+        document.getElementById(out).textContent = '80%';
+      });
+      // Gauges
+      document.getElementById('sh1').checked = true;
+      document.getElementById('th1').checked = true;
+      document.getElementById('fi1').checked = true;
+      // Results
+      document.getElementById('maskOut').textContent = '0/20';
+      const riskBadge = document.getElementById('riskBadge');
+      riskBadge.textContent = '—'; riskBadge.className = 'risk-badge';
+      document.getElementById('priorityOut').textContent = '—';
+      document.getElementById('riskScore').textContent = '0.00';
+      document.getElementById('rxOut').textContent = 'Complete the assessment to see your personalized recovery plan.';
+    }
+
+    // Export / Clear
+    function exportData() {
+      const history = JSON.parse(localStorage.getItem('rtjMaskingHistory') || '[]');
+      if (!history.length) { alert('No data to export'); return; }
+      const csv = "Date,Masking Cost,Risk Level,Risk Score,Priority Battery\n" +
+        history.map(h => {
+          const d = new Date(h.timestamp);
+          return `${d.toLocaleDateString()} ${d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})},${h.maskSum}/20,${h.riskLabel},${h.score.toFixed(2)},${h.priority}`;
+        }).join("\n");
+      const blob = new Blob([csv], {type:"text/csv;charset=utf-8;"});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = "rtj_masking_data.csv";
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+    function clearHistory() {
+      if (confirm('Clear all saved assessments?')) {
+        localStorage.removeItem('rtjMaskingHistory');
+        renderHistory();
+      }
+    }
+
+    // Buttons
+    document.getElementById('calculate-btn').addEventListener('click', calculate);
+    document.getElementById('save-btn').addEventListener('click', saveResult);
+    document.getElementById('reset-btn').addEventListener('click', resetForm);
+    document.getElementById('export-btn').addEventListener('click', exportData);
+    document.getElementById('clear-btn').addEventListener('click', clearHistory);
+
+    // Init
+    renderHistory();
+  </script>
+</body>
+</html>
